@@ -1,6 +1,7 @@
 const asyncHandler = require("express-async-handler");
 const User = require("../models/userModel");
 const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
 
 //@desc Register a user
 //@route POST /api/users/register
@@ -13,7 +14,7 @@ const registerUser = asyncHandler(async (req, res) => {
     throw new Error("All fields are mandatory");
   }
   const userAvilable = await User.findOne({ email });
-  if (!userAvilable) {
+  if (userAvilable) {
     res.status(400);
     throw new Error("User already registered!");
   }
@@ -26,7 +27,13 @@ const registerUser = asyncHandler(async (req, res) => {
     password: hashedPassword,
   });
   console.log(`User created ${user}`);
+  if (user) {
+    res.status(201).json({ _id: user.id, email: user.email });
+  } else {
+    res.status(400);
+  }
   res.json({ message: "Register the user" });
+  throw new Error("User data is not valid");
 });
 
 //@desc Login user
@@ -34,7 +41,31 @@ const registerUser = asyncHandler(async (req, res) => {
 //@access public
 
 const loginUser = asyncHandler(async (req, res) => {
-  res.json({ message: "Login user" });
+  const { email, password } = req.body;
+  if (!email || !password) {
+    res.status(400);
+    throw new Error("All fields are mandatory");
+  }
+
+  // commpare Password with hashedpassword
+  const user = await User.findOne({ email });
+  if (user && (await bcrypt.compare(password, user.password))) {
+    const accessToken = jwt.sign(
+      {
+        user: {
+          username: user.name,
+          email: user.email,
+          id: user.id,
+        },
+      },
+      process.env.ACCESS_TOCKEN_SECRET,
+      { expiresIn: "1m" }
+    );
+    res.status(200).json({ accessToken });
+  } else {
+    res.status(401);
+    throw new Error("email or password is not valid");
+  }
 });
 
 //@desc Current user info
